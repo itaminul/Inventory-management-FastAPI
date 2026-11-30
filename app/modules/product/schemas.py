@@ -45,8 +45,6 @@ class ProductResponse(BaseModel):
     product_price: float
     # product_quantity: int
     product_image: dict[str, Any] | None = None
-    # product_image_caption: str
-    # product_image_caption_image_url: str
     @field_validator("product_price", mode="before")
     @classmethod
     def default_price_if_none(cls, value: float | None) -> float:
