@@ -186,50 +186,60 @@ def register_exception_handlers(app: FastAPI) -> None:
         raw_msg = str(exc.orig) if exc.orig else str(exc)
         lower_msg = raw_msg.lower()
 
+        logger.warning("Database IntegrityError on %s %s: %s", request.method, request.url.path, raw_msg)
+
         error_type = "DATABASE_INTEGRITY_ERROR"
         message = "Database constraint violation."
         column = None
-        status_code = status.HTTP_409_CONFLICT
+        status_code = status.HTTP_400_BAD_REQUEST
 
-        # Duplicate / Unique Constraint
-        if "unique" in lower_msg or "duplicate" in lower_msg:
+        # 1. Duplicate / Unique Constraint
+        if any(k in lower_msg for k in ("unique constraint", "duplicate entry", "duplicate key")):
             error_type = "DUPLICATE_ENTRY"
-            pg_match = re.search(r"Key \((.*?)\)=\((.*?)\)", raw_msg)
-            sqlite_match = re.search(r"UNIQUE constraint failed: \w+\.(\w+)", raw_msg)
-            mysql_match = re.search(r"for key '(?:\w+\.)?(\w+)'", raw_msg)
+            status_code = status.HTTP_409_CONFLICT
+            # PostgreSQL: Key (email)=(a@b.com) already exists
+            # SQLite: UNIQUE constraint failed: users.email
+            # MySQL: Duplicate entry 'a@b.com' for key 'users.email'
+            pg_match = re.search(r"Key \(([^)]+)\)", raw_msg)
+            sqlite_match = re.search(r"UNIQUE constraint failed:\s*[\w]+\.([\w]+)", raw_msg)
+            mysql_match = re.search(r"for key '[\w]+\.([\w]+)'", raw_msg)
 
-            if pg_match:
-                column, val = pg_match.group(1), pg_match.group(2)
-                message = f"A record with {column} '{val}' already exists."
-            elif sqlite_match:
-                column = sqlite_match.group(1)
-                message = f"Duplicate value for '{column}'. This record already exists."
-            elif mysql_match:
-                column = mysql_match.group(1)
-                message = f"Duplicate entry for '{column}'. This record already exists."
+            match = pg_match or sqlite_match or mysql_match
+            if match:
+                column = match.group(1)
+                message = f"A record with this '{column}' already exists."
             else:
-                message = "This record already exists."
+                message = "A record with these details already exists."
 
-        # Not-Null Constraint
-        elif "not null" in lower_msg or "cannot be null" in lower_msg:
-            error_type = "NULL_COLUMN_ERROR"
-            status_code = status.HTTP_400_BAD_REQUEST
-            col_match = re.search(r'(?:column|failed: \w+\.)["\']?(\w+)["\']?', raw_msg, re.IGNORECASE)
-            column = col_match.group(1) if col_match else None
-            message = f"Required column '{column}' cannot be empty." if column else "A required database column was left empty."
-
-        # Foreign Key Constraint
-        elif "foreign key" in lower_msg:
-            error_type = "FOREIGN_KEY_ERROR"
-            status_code = status.HTTP_400_BAD_REQUEST
-            pg_fk = re.search(r"Key \((.*?)\)=\((.*?)\)", raw_msg)
-            if pg_fk:
-                column, val = pg_fk.group(1), pg_fk.group(2)
-                message = f"Invalid reference: '{column}' with value '{val}' does not exist."
-            elif "delete" in lower_msg or "update" in lower_msg:
-                message = "Cannot delete or update this record because other records depend on it."
+        # 2. Not-Null Constraint
+        elif any(k in lower_msg for k in ("not null constraint", "cannot be null", "null value in column")):
+            error_type = "MISSING_REQUIRED_FIELD"
+            # PostgreSQL: null value in column "email"
+            # SQLite: NOT NULL constraint failed: users.email
+            # MySQL: Column 'email' cannot be null
+            match = (
+                re.search(r'null value in column "([^"]+)"', raw_msg)
+                or re.search(r"NOT NULL constraint failed:\s*[\w]+\.([\w]+)", raw_msg)
+                or re.search(r"Column '([^']+)' cannot be null", raw_msg)
+            )
+            if match:
+                column = match.group(1)
+                message = f"'{column}' cannot be null."
             else:
-                message = "Referenced parent record does not exist."
+                message = "A required database field is missing."
+
+        # 3. Foreign Key Constraint
+        elif any(k in lower_msg for k in ("foreign key constraint", "violates foreign key")):
+            error_type = "INVALID_REFERENCE"
+            # PostgreSQL: Key (category_id)=(99) is not present in table "categories"
+            pg_match = re.search(r"Key \(([^)]+)\)", raw_msg)
+            mysql_match = re.search(r"FOREIGN KEY \(`([^`]+)`\)", raw_msg)
+            match = pg_match or mysql_match
+            if match:
+                column = match.group(1)
+                message = f"Referenced '{column}' does not exist."
+            else:
+                message = "Referenced record does not exist or is still in use."
 
         return JSONResponse(
             status_code=status_code,
@@ -240,3 +250,4 @@ def register_exception_handlers(app: FastAPI) -> None:
                 "column": column,
             },
         )
+

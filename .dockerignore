@@ -1,0 +1,9 @@
+venv
+.env
+.git
+.gitignore
+__pycache__
+*.pyc
+inventory_management.zip
+logs/*
+uploads/*

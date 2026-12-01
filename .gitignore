@@ -1,9 +1,97 @@
-venv/
+
+# Python
 __pycache__/
 *.py[cod]
-.pytest_cache/
+*$py.class
+*.so
+.Python
+tests
+# Virtual Environment
+venv/
+.venv/
+env/
+ENV/
+link
+uploads
+# Environment Variables & Secrets
 .env
+.env.*
+!.env.example
+
+# Testing
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# Type Checking & Linting
+.mypy_cache/
+.dmypy.json
+.pyre/
+.ruff_cache/
+
+# FastAPI / Application Logs
+*.log
+logs/
+
+# Database
+*.db
+*.sqlite3
+*.sqlite3-journal
+
+# Alembic
+# Keep alembic.ini and migration scripts tracked
+
+# IDEs & Editors
 .idea/
 .vscode/
-.coverage
-htmlcov/
+*.swp
+*.swo
+*~
+
+# Operating System
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Build & Distribution
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
+pip-wheel-metadata/
+
+# Docker
+.docker/
+
+# Temporary Files
+tmp/
+temp/
+.cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Documentation Build
+site/
+docs/_build/
+
+# Coverage Reports
+coverage.xml
+nosetests.xml
+junit.xml
+
+
+# Application Logs
+logs/
+*.log
+
+# Debugging
+debug.log
+*.trace
+
+# Python Debugger
+.pydevproject
